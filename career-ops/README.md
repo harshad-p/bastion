@@ -113,6 +113,18 @@ python3 career_ops.py run --watch --out-dir output
 python3 career_ops.py serve --out-dir output --port 8000
 ```
 
+   The dashboard covers the whole workflow without a terminal:
+   - **+ Paste Job Text** opens a modal: paste a job description (plain text or HTML),
+     optionally add the role title and company, and click **Save & analyze**. It is
+     saved as `data/jobs/paste_<company>-<role>.txt`, analyzed on the local model, and
+     opened when the analysis finishes. Pasting the same text again re-analyzes the
+     same file; a different posting with the same name gets a `-2` suffix. Texts under
+     120 or over 60,000 characters are refused with a message in the modal.
+   - **Copy Markdown** on the Tailored Resume, Cover Letter, and Interview Prep tabs
+     copies that document's Markdown to the clipboard, ready for a doc, an email, or an
+     ATS text box. The outreach note has its own plain **Copy** button.
+   - Status dropdowns, the interview prep button, and **Import Live Jobs** cover the rest.
+
 9. Import live jobs (needs internet). From a public Greenhouse or Lever board, keeping
    roles whose title, department, location, or description contains the query:
 
@@ -240,6 +252,13 @@ python3 career_ops.py serve --out-dir output --port 8000
      Outreach, Interview Prep.
    - On a job with no prep yet (02), click the prep button: a spinner, then the
      questions after a minute or two.
+   - Click **+ Paste Job Text**. Click **Save & analyze** with only a sentence in the
+     box: a red error appears in the modal and your text stays. Paste a full job
+     description (any posting, or the contents of `data/jobs/02_ml_ops_architect.txt`)
+     and save: the modal closes, a task line shows the analysis, and the new job opens
+     when it is done. The file appears in `data/jobs/` as `paste_….txt`.
+   - On the Tailored Resume, Cover Letter, and Interview Prep tabs, click **Copy
+     Markdown** and paste into a text editor: you get the whole document as Markdown.
 
 8. **Live import (needs internet).** Pick a company whose careers page is at
    `job-boards.greenhouse.io/<name>` or `jobs.lever.co/<name>`; `<name>` is the board
@@ -275,11 +294,11 @@ python3 career_ops.py fetch-ats --source greenhouse --board this-board-does-not-
 python3 career_ops.py fetch-ats --source greenhouse --board <name> --query "zzzzqqq"
 ```
 
-10. **Clean up.** `output/` holds everything generated. Remove imported jobs so the next
-    `run` only sees the samples:
+10. **Clean up.** `output/` holds everything generated. Remove imported and pasted jobs
+    so the next `run` only sees the samples:
 
 ```bash
-rm -f data/jobs/ats_*.txt data/jobs/url_*.txt
+rm -f data/jobs/ats_*.txt data/jobs/url_*.txt data/jobs/paste_*.txt
 ```
 
 Some job pages load the posting with JavaScript, so there is no text to save;

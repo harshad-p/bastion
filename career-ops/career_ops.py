@@ -1195,7 +1195,7 @@ DOC_FILES = {
     "cover_letter": "cover_letter.md",
     "interview_prep": "interview_prep.md",
 }
-MAX_REQUEST_BYTES = 64 * 1024
+MAX_REQUEST_BYTES = 256 * 1024  # room for a long pasted job description
 
 
 class TaskBoard:
@@ -1318,7 +1318,7 @@ def make_handler(out_dir: Path, profile_path: Path, jobs_dir: Path, tasks: TaskB
         def _body(self) -> dict:
             length = int(self.headers.get("Content-Length") or 0)
             if length > MAX_REQUEST_BYTES:
-                raise CareerOpsError("Request body too large")
+                raise CareerOpsError(f"Request body too large (over {MAX_REQUEST_BYTES // 1024} KB)")
             raw = self.rfile.read(length) if length else b"{}"
             try:
                 data = json.loads(raw or b"{}")
@@ -1371,6 +1371,8 @@ def make_handler(out_dir: Path, profile_path: Path, jobs_dir: Path, tasks: TaskB
                     return self._post_fetch_ats(self._body())
                 if parts == ["api", "add-url"]:
                     return self._post_add_url(self._body())
+                if parts == ["api", "add-text"]:
+                    return self._post_add_text(self._body())
                 return self._error(404, "Not found")
             except CareerOpsError as error:
                 return self._error(400, str(error))
@@ -1439,6 +1441,22 @@ def make_handler(out_dir: Path, profile_path: Path, jobs_dir: Path, tasks: TaskB
                     "title": result["title"],
                     "chars": result["chars"],
                     "network_ms": result["network_ms"],
+                    "fetch_cpu_ms": result["fetch_cpu_ms"],
+                    "task": task,
+                },
+            )
+
+        def _post_add_text(self, data: dict) -> None:
+            result = job_sources.save_pasted_text(
+                str(data.get("text", "")), jobs_dir, str(data.get("title", "")), str(data.get("company", ""))
+            )
+            task = analyze_task([result["path"]], f"Analyze pasted job {result['path'].name}")
+            return self._json(
+                202,
+                {
+                    "saved": [result["path"].name],
+                    "chars": result["chars"],
+                    "reused": result["reused"],
                     "fetch_cpu_ms": result["fetch_cpu_ms"],
                     "task": task,
                 },

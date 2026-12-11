@@ -331,3 +331,62 @@ def add_url(url: str, jobs_dir: Path) -> dict:
         "network_ms": network_ms,
         "fetch_cpu_ms": round((time.perf_counter() - cpu_started) * 1000, 2),
     }
+
+
+# ---------------------------------------------------------------- pasted text
+
+MIN_PASTED_CHARS = 120
+MAX_PASTED_CHARS = 60_000
+
+
+def save_pasted_text(text: str, jobs_dir: Path, title: str = "", company: str = "") -> dict:
+    """Save a job description pasted by the user as paste_<slug>.txt.
+
+    HTML is reduced to text, so a posting copied as page source works too. A file
+    with identical content is reused instead of duplicated; a different posting with
+    the same name gets a numbered suffix rather than overwriting the first.
+    Returns {"path", "chars", "reused", "fetch_cpu_ms"}.
+    """
+    started = time.perf_counter()
+    text = (text or "").replace("\r\n", "\n")
+    title, company = " ".join((title or "").split())[:150], " ".join((company or "").split())[:150]
+    if len(text) > MAX_PASTED_CHARS:
+        raise FetchError(f"That is {len(text):,} characters; paste at most {MAX_PASTED_CHARS:,} (just the job description).", 400)
+    if re.search(r"<(p|div|li|ul|br|h[1-6]|body)\b", text, re.IGNORECASE):
+        text = html_to_text(text)[1]
+    else:
+        text = clean_text(html.unescape(text))
+    if len(text) < MIN_PASTED_CHARS:
+        raise FetchError(
+            f"Only {len(text)} characters of text. Paste the full job description "
+            f"(at least {MIN_PASTED_CHARS} characters) so the model has something to work with.",
+            400,
+        )
+    first_line = next((line for line in text.splitlines() if line.strip()), "")
+    slug = safe_name(" ".join(part for part in (company, title) if part) or first_line[:80])
+    header = "".join(
+        line for line in (f"Company: {company}\n" if company else "", f"Role: {title}\n" if title else "") if line
+    )
+    content = (header + "Source: pasted in the dashboard\n\n" if header else "") + text + "\n"
+
+    jobs_dir.mkdir(parents=True, exist_ok=True)
+    body_marker = text + "\n"
+    for number in range(1, 100):
+        path = jobs_dir / (f"paste_{slug}.txt" if number == 1 else f"paste_{slug}-{number}.txt")
+        if not path.exists():
+            path.write_text(content, encoding="utf-8")
+            reused = False
+            break
+        if path.read_text(encoding="utf-8").endswith(body_marker):
+            reused = True  # the same posting was pasted before
+            if path.read_text(encoding="utf-8") != content:
+                path.write_text(content, encoding="utf-8")  # keep the newer title/company
+            break
+    else:
+        raise FetchError(f"Too many pasted jobs named paste_{slug}; rename or delete some in {jobs_dir}", 409)
+    return {
+        "path": path,
+        "chars": len(text),
+        "reused": reused,
+        "fetch_cpu_ms": round((time.perf_counter() - started) * 1000, 2),
+    }

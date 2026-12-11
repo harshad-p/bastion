@@ -10,6 +10,7 @@ The page talks to the JSON API that career_ops.py serves:
   GET  /api/prep/<job_id>           prep progress: idle | running | done | error
   POST /api/fetch-ats               {"source", "board", "query", "limit"} -> saves jobs, analyzes in background
   POST /api/add-url                 {"url"} -> saves one job page, analyzes in background
+  POST /api/add-text                {"text", "title", "company"} -> saves pasted text, analyzes in background
 """
 
 DASHBOARD_HTML = r"""<!DOCTYPE html>
@@ -146,6 +147,22 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
   .tasks { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
   .task { display: flex; gap: 8px; align-items: center; color: var(--muted); }
   .task.error { color: var(--skip); } .task.done { color: var(--apply); }
+  /* Paste Job Text modal */
+  .section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .section-head h2.section { margin: 0; }
+  dialog.modal { border: none; border-radius: 12px; padding: 0; width: min(720px, calc(100vw - 32px));
+                 box-shadow: 0 20px 60px rgba(0, 0, 0, .25); color: var(--ink); }
+  dialog.modal::backdrop { background: rgba(20, 23, 26, .45); }
+  .modal form { padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+  .modal h2 { margin: 0; font-size: 17px; }
+  .modal .sub { color: var(--muted); font-size: 13px; margin: -6px 0 0; }
+  .modal .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .modal textarea { width: 100%; min-height: 300px; resize: vertical; border: 1px solid var(--line); border-radius: 8px;
+                    padding: 10px; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink); }
+  .modal textarea:focus, .modal input:focus { outline: 2px solid #c9d4fb; border-color: var(--accent); }
+  .modal .foot { display: flex; align-items: center; gap: 10px; }
+  .modal .count { color: var(--muted); font-size: 12px; margin-right: auto; font-variant-numeric: tabular-nums; }
+  .modal .result { margin: 0; }
   .toast { position: fixed; bottom: 18px; right: 18px; background: var(--bar); color: var(--bar-ink); padding: 9px 14px;
            border-radius: 8px; opacity: 0; transform: translateY(8px); transition: .2s; pointer-events: none; }
   .toast.show { opacity: 1; transform: none; }
@@ -192,13 +209,31 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
 
 <main>
   <section>
-    <h2 class="section">Ranked jobs</h2>
+    <div class="section-head"><h2 class="section">Ranked jobs</h2>
+      <button class="btn primary" type="button" id="paste-open">+ Paste Job Text</button></div>
     <div class="list" id="list"><div class="panel card empty">Loading…</div></div>
   </section>
   <section class="panel detail" id="detail">
     <div class="placeholder">Select a job to see its analysis.</div>
   </section>
 </main>
+<dialog class="modal" id="paste-modal" aria-labelledby="paste-title">
+  <form id="paste-form" method="dialog">
+    <h2 id="paste-title">Paste Job Text</h2>
+    <p class="sub">Paste a job description from anywhere. It is saved to your jobs folder and analyzed on the local model; nothing leaves this machine.</p>
+    <div class="row">
+      <label class="field">Role title (optional)<input name="title" maxlength="150" autocomplete="off" placeholder="Taken from the text if empty"></label>
+      <label class="field">Company (optional)<input name="company" maxlength="150" autocomplete="off" placeholder="Taken from the text if empty"></label>
+    </div>
+    <label class="field">Job description<textarea name="text" id="paste-text" required placeholder="About the role…&#10;&#10;Requirements…"></textarea></label>
+    <div class="result" id="paste-result"></div>
+    <div class="foot">
+      <span class="count" id="paste-count">0 characters</span>
+      <button class="btn" type="button" id="paste-cancel">Cancel</button>
+      <button class="btn primary" type="submit" id="paste-submit">Save &amp; analyze</button>
+    </div>
+  </form>
+</dialog>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -323,7 +358,16 @@ async function loadDoc(jobId, doc, version) {
   return state.docs[key];
 }
 
-function copyButton(id) { return `<button class="btn" data-copy="${id}">Copy</button>`; }
+function copyButton(id, label = "Copy Markdown") { return `<button class="btn" data-copy="${id}">${label}</button>`; }
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; }
+  catch {  // clipboard API needs a secure context (e.g. serve --host 0.0.0.0 opened over the LAN)
+    const area = Object.assign(document.createElement("textarea"), { value: text });
+    area.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(area); area.select();
+    const ok = document.execCommand("copy"); area.remove(); return ok;
+  }
+}
 
 async function renderDetail() {
   const j = state.selected && state.data.jobs[state.selected];
@@ -368,16 +412,17 @@ async function renderDetail() {
     body = `<div class="grid2">
         <div><div class="toolbar"><h2 class="section" style="margin-right:auto">Cover letter</h2>${copyButton("letter")}</div>
           ${doc ? `<div class="md letter">${md(doc)}</div>` : '<p class="empty">No cover letter yet.</p>'}</div>
-        <div><div class="toolbar"><h2 class="section" style="margin-right:auto">Outreach note</h2>${copyButton("outreach")}</div>
+        <div><div class="toolbar"><h2 class="section" style="margin-right:auto">Outreach note</h2>${copyButton("outreach", "Copy")}</div>
           <div class="box">${j.outreach_message ? inline(j.outreach_message) : '<span class="empty">None</span>'}</div></div>
       </div>`;
   } else if (state.tab === "prep") {
     const prepState = j.prep_state || { state: "idle" };
     const doc = j.files?.interview_prep ? await loadDoc(j.job_id, "interview_prep", version) : null;
+    state.copy = { prep: doc || "" };
     const running = prepState.state === "running" || prepState.state === "queued";
     const button = `<button class="btn primary" id="prep-btn"${running ? " disabled" : ""}>${running ? '<span class="spinner"></span>' + (prepState.state === "queued" ? "Waiting for the GPU…" : "Generating on the local GPU…") : doc ? "Regenerate interview prep" : "Generate interview prep"}</button>`;
     const error = prepState.state === "error" ? `<p class="chip flag" style="display:inline-block">${esc(prepState.message)}</p>` : "";
-    body = doc ? `<div class="toolbar">${button}</div>${error}<div class="md">${md(doc)}</div>`
+    body = doc ? `<div class="toolbar">${copyButton("prep")}${button}</div>${error}<div class="md">${md(doc)}</div>`
                : `<div class="placeholder"><div><p>No interview prep for this job yet.</p>${button}${error}
                   <p class="sub">Five questions with STAR talking points, verified against your profile. Takes about a minute on the local model.</p></div></div>`;
   }
@@ -398,13 +443,47 @@ function renderTasks() {
   // Toast once when a task finishes.
   for (const t of state.data.tasks || []) {
     const before = state.taskStates?.[t.id];
-    if (before && before !== t.state && (t.state === "done" || t.state === "error")) toast(t.state === "done" ? t.message : "Failed: " + t.message);
+    if (before && before !== t.state && (t.state === "done" || t.state === "error")) {
+      toast(t.state === "done" ? t.message : "Failed: " + t.message);
+    }
   }
+  // Open a pasted job as soon as its analysis is done, even if it finished between polls.
+  const pasted = (state.data.tasks || []).find((t) => t.id === state.selectWhenDone);
+  if (pasted && pasted.state === "done" && state.data.jobs[pasted.job_ids[0]]) {
+    state.selected = pasted.job_ids[0]; state.tab = "overview"; history.replaceState(null, "", "#" + state.selected);
+  }
+  if (pasted && (pasted.state === "done" || pasted.state === "error")) state.selectWhenDone = null;
   state.taskStates = Object.fromEntries((state.data.tasks || []).map((t) => [t.id, t.state]));
 }
 
 function anyTaskActive() {
   return (state.data?.tasks || []).some((t) => t.state === "queued" || t.state === "running");
+}
+
+function openPaste() {
+  const dialog = $("paste-modal");
+  $("paste-result").className = "result"; $("paste-result").textContent = "";
+  dialog.showModal(); $("paste-text").focus();  // a draft survives Cancel until it is saved
+}
+
+function updatePasteCount() {
+  const n = $("paste-text").value.trim().length;
+  $("paste-count").textContent = `${n.toLocaleString()} characters` + (n && n < 120 ? " (need at least 120)" : "");
+}
+
+async function submitPaste(form) {
+  const data = Object.fromEntries(new FormData(form)), button = $("paste-submit"), result = $("paste-result");
+  button.disabled = true; result.className = "result"; result.innerHTML = '<span class="spinner"></span>Saving…';
+  try {
+    const res = await api("/api/add-text", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+    state.selectWhenDone = res.task.id;
+    form.reset(); updatePasteCount(); $("paste-modal").close();
+    $("import").open = true;  // shows the task line while the model works
+    toast(`${res.reused ? "Re-analyzing" : "Saved"} ${res.saved[0]} — analyzing on the local GPU`);
+  } catch (err) {
+    result.className = "result err"; result.textContent = err.message;
+  } finally { button.disabled = false; }
+  await refresh();
 }
 
 async function submitImport(form, path, payload, resultEl) {
@@ -424,6 +503,7 @@ async function submitImport(form, path, payload, resultEl) {
 document.addEventListener("submit", async (e) => {
   e.preventDefault();
   const form = e.target, data = Object.fromEntries(new FormData(form));
+  if (form.id === "paste-form") return submitPaste(form);
   if (form.id === "ats-form") await submitImport(form, "/api/fetch-ats", { ...data, limit: Number(data.limit || 3) }, $("ats-result"));
   if (form.id === "url-form") await submitImport(form, "/api/add-url", data, $("url-result"));
 });
@@ -470,7 +550,14 @@ document.addEventListener("click", async (e) => {
   const tab = e.target.closest(".tab");
   if (tab) { state.tab = tab.dataset.tab; await showDetail(); return; }
   const copy = e.target.closest("[data-copy]");
-  if (copy) { await navigator.clipboard.writeText(state.copy?.[copy.dataset.copy] || ""); toast("Copied"); return; }
+  if (copy) {
+    const text = state.copy?.[copy.dataset.copy] || "";
+    if (!text) { toast("Nothing to copy yet"); return; }
+    toast((await copyText(text)) ? (copy.textContent.includes("Markdown") ? "Copied Markdown" : "Copied") : "Copy failed: select the text and copy it manually");
+    return;
+  }
+  if (e.target.closest("#paste-open")) { openPaste(); return; }
+  if (e.target.closest("#paste-cancel")) { $("paste-modal").close(); return; }
   if (e.target.closest("#prep-btn")) {
     const id = state.selected;
     try { await api(`/api/prep/${encodeURIComponent(id)}`, { method: "POST" }); toast("Interview prep started"); }
@@ -478,6 +565,8 @@ document.addEventListener("click", async (e) => {
     await refresh();
   }
 });
+
+document.addEventListener("input", (e) => { if (e.target.id === "paste-text") updatePasteCount(); });
 
 document.addEventListener("change", async (e) => {
   if (e.target.id === "auto") return setAuto(e.target.checked);
