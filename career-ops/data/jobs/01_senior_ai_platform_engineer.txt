@@ -1,0 +1,32 @@
+Company: Edgeline AI GmbH
+Role: Senior AI Platform Engineer (m/f/d)
+Location: Munich or remote (EU)
+
+About us
+Edgeline AI builds an on-device inference platform that lets manufacturers run vision
+and language models locally on factory hardware, without sending data to the cloud.
+
+What you will do
+- Design and own the platform that packages, optimizes, and deploys ML models to edge devices.
+- Build Python services and data pipelines that collect telemetry and evaluation data from thousands of devices.
+- Convert and optimize PyTorch models with ONNX and quantization to hit strict latency budgets.
+- Work with product teams to expose models through stable REST/gRPC APIs.
+- Improve monitoring, CI/CD, and reliability of model rollouts.
+
+Must have
+- 5+ years of professional Python experience
+- Production experience deploying ML models (PyTorch, ONNX or similar)
+- Experience with edge or local inference and model optimization (quantization, pruning)
+- Strong SQL and data pipeline experience (Airflow, Spark or similar)
+- Docker and CI/CD
+
+Nice to have
+- Experience with NVIDIA Jetson or other embedded accelerators
+- AWS experience
+- Prometheus/Grafana monitoring
+- German language skills
+
+Problems you will solve
+- Model rollouts to 5,000 devices are slow and hard to roll back.
+- Inference latency on older hardware exceeds customer SLAs.
+- Device telemetry is scattered and not usable for model evaluation.

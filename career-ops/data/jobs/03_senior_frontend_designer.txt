@@ -1,0 +1,31 @@
+Company: Pixelhaus Studio
+Role: Senior Frontend Designer
+Location: Berlin (on site)
+
+Who we are
+Pixelhaus is a product design studio crafting brand-forward web experiences for
+fashion and lifestyle companies.
+
+What you will do
+- Own our React design system: tokens, components, documentation in Storybook.
+- Turn Figma concepts into pixel-perfect, accessible interfaces.
+- Build delightful micro-interactions and CSS animations.
+- Partner with brand designers on typography, color, and motion guidelines.
+- Run usability tests and iterate on visual details.
+
+Must have
+- 6+ years designing and building web interfaces
+- Expert Figma, including auto layout and variables
+- Advanced CSS (animations, Grid, custom properties) and TypeScript
+- React and component-driven development (Storybook)
+- A strong portfolio of shipped visual design work
+
+Nice to have
+- Framer Motion or GSAP
+- Accessibility audits (WCAG 2.2)
+- Illustration or motion design skills
+
+Challenges
+- Our design system has drifted between Figma and code.
+- Animations are inconsistent and hurt performance on mobile.
+- Brand guidelines are not reflected in reusable components.

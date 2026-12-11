@@ -1,0 +1,33 @@
+Company: Kestrel Cloud Systems
+Role: MLOps Architect
+Location: Frankfurt (hybrid, 3 days on site)
+
+The role
+We are looking for an MLOps Architect to define how 40+ data science teams train,
+deploy, and monitor models on our multi-cloud Kubernetes platform.
+
+Responsibilities
+- Define the reference architecture for model training and serving on Kubernetes (EKS and AKS).
+- Own infrastructure-as-code for ML environments using Terraform and Helm.
+- Lead the rollout of Kubeflow and MLflow across the organization.
+- Set standards for model monitoring, drift detection, and governance.
+- Mentor platform engineers and review designs.
+
+Must have
+- 7+ years in software, data, or ML engineering
+- Deep hands-on Kubernetes experience (operators, autoscaling, GPU scheduling)
+- Expert Terraform and Helm
+- MLflow or Kubeflow in production
+- Python
+- Experience with at least one major cloud (AWS, Azure, or GCP)
+
+Nice to have
+- Azure certification
+- Multi-cloud networking and security (VPC peering, IAM)
+- Data pipeline orchestration with Airflow
+- Experience leading architecture across many teams
+
+Key challenges
+- Each data science team deploys models differently, creating operational risk.
+- GPU clusters are underused because scheduling is manual.
+- There is no consistent model governance or audit trail.
