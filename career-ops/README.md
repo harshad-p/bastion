@@ -150,6 +150,142 @@ Expected results with the sample data:
 - `03_senior_frontend_designer` is recommended **skip**.
 - Re-running `run` keeps any status you set with `update`.
 
+## Manual test checklist
+
+A step-by-step pass over every feature, with what to expect at each step. Run it from
+this folder, with the model server from "Run the demo" step 1 running and
+`LLM_BASE_URL` / `LLM_MODEL` exported in the tab you use. Each new Terminal tab needs
+the `export` and `cd career-ops` again. With a 2B model on the target machine, expect
+about 1–2 minutes per job.
+
+1. **Compile.** Prints `OK`.
+
+```bash
+python3 -m py_compile career_ops.py llm_client.py job_sources.py dashboard.py && echo OK
+```
+
+2. **Analyze the samples.** Expect 01 **apply** and ranked first, 02 **stretch** with
+   Kubernetes and Terraform among its gaps, 03 **skip**.
+
+```bash
+python3 career_ops.py run --out-dir output
+```
+
+3. **Read the materials.** `output/01_senior_ai_platform_engineer/` holds
+   `application_pack.md`, `tailored_resume.md`, and `cover_letter.md`. Check every
+   claim in the cover letter against `data/profile.md`; anything marked
+   `[UNVERIFIED_TERM: …]` in the pack needs a second look.
+
+```bash
+open output/01_senior_ai_platform_engineer/
+```
+
+4. **Status.** The table shows `applied` for 01, and `output/leaderboard.md` agrees.
+
+```bash
+python3 career_ops.py update --job-id 01_senior_ai_platform_engineer --status applied --out-dir output
+```
+
+```bash
+python3 career_ops.py status --out-dir output
+```
+
+5. **Interview prep.** Prints 5 questions and how many unverifiable talking points were
+   removed; writes `output/01_senior_ai_platform_engineer/interview_prep.md`.
+
+```bash
+python3 career_ops.py prep --job-id 01_senior_ai_platform_engineer --out-dir output
+```
+
+6. **Watch mode.** Start the watcher, then in another tab:
+
+```bash
+python3 career_ops.py run --watch --out-dir output
+```
+
+   - Copy a job: within a few seconds the watcher prints `new: 04_copy_test.txt`.
+
+```bash
+cp data/jobs/02_ml_ops_architect.txt data/jobs/04_copy_test.txt
+```
+
+   - Touch it: nothing happens, because the content did not change.
+
+```bash
+touch data/jobs/04_copy_test.txt
+```
+
+   - Edit it: the watcher prints `changed: 04_copy_test.txt` and re-analyzes.
+
+```bash
+echo "Must have: Rust." >> data/jobs/04_copy_test.txt
+```
+
+   - Press Ctrl+C in the watcher tab: it prints `Stopped watching.` Then clean up:
+
+```bash
+rm data/jobs/04_copy_test.txt
+```
+
+7. **Dashboard.** Start it and open http://127.0.0.1:8000/ :
+
+```bash
+python3 career_ops.py serve --out-dir output --port 8000
+```
+
+   - The top bar shows the hardware, model, job count, and average CPU ms vs GPU ms.
+   - Jobs are sorted by score. Change a status in its dropdown, then check that
+     `output/leaderboard.md` shows the new status.
+   - Click a job and open each tab: Overview & Gaps, Tailored Resume, Cover Letter &
+     Outreach, Interview Prep.
+   - On a job with no prep yet (02), click the prep button: a spinner, then the
+     questions after a minute or two.
+
+8. **Live import (needs internet).** Pick a company whose careers page is at
+   `job-boards.greenhouse.io/<name>` or `jobs.lever.co/<name>`; `<name>` is the board
+   token. Expect `ats_greenhouse_<name>_<id>.txt` files in `data/jobs/` with clean text
+   and a Company/Role/Location/Source header. Add `--run` to analyze them right away;
+   use `--source lever` for Lever boards.
+
+```bash
+python3 career_ops.py fetch-ats --source greenhouse --board <name> --query "AI" --limit 2 --jobs-dir data/jobs
+```
+
+```bash
+python3 career_ops.py add-url --url "<job_posting_url>" --jobs-dir data/jobs --run
+```
+
+   In the dashboard, expand **Import Live Jobs** and use either form: a message under
+   the form lists the saved files, a task line tracks the analysis, and the job joins
+   the list when it finishes.
+
+9. **Error handling.** Each prints a one-line error and exits with status 1, never a
+   traceback. Turning Wi-Fi off should give "Could not reach …". The dashboard forms
+   show the same errors in red.
+
+```bash
+python3 career_ops.py add-url --url "not a url"
+```
+
+```bash
+python3 career_ops.py fetch-ats --source greenhouse --board this-board-does-not-exist-123
+```
+
+```bash
+python3 career_ops.py fetch-ats --source greenhouse --board <name> --query "zzzzqqq"
+```
+
+10. **Clean up.** `output/` holds everything generated. Remove imported jobs so the next
+    `run` only sees the samples:
+
+```bash
+rm -f data/jobs/ats_*.txt data/jobs/url_*.txt
+```
+
+Some job pages load the posting with JavaScript, so there is no text to save;
+`add-url` says so. Use the company's Greenhouse or Lever board with `fetch-ats`
+instead, or paste the posting into a `.txt` file in `data/jobs/`.
+
 ## Outputs
 
 ```
