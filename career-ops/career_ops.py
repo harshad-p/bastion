@@ -23,12 +23,14 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import signal
 import sys
 import threading
 import time
 import urllib.parse
+import urllib.request
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -51,7 +53,7 @@ PROFILE_CHAR_BUDGET = 3200  # about 800 tokens, keeps each call under ~1,200 inp
 JOB_CHAR_BUDGET = 3200
 PREP_MAX_TOKENS = 650
 WATCH_INTERVAL_S = 2.5
-HARDWARE_LABEL = "Intel Core i7 CPU + AMD Radeon Pro 5300M 4GB VRAM"
+HARDWARE_LABEL = os.environ.get("CAREER_OPS_HARDWARE", "Intel Core i7 CPU + AMD Radeon Pro 5300M 4GB VRAM")
 WATCH_SETTLE_S = 1.0  # skip files modified this recently; they may still be being written
 
 # Deterministic skill vocabulary for the CPU overlap check: canonical name -> regex.
@@ -1258,6 +1260,25 @@ class TaskBoard:
             return dict(matches[-1]) if matches else None
 
 
+def llm_processor() -> str:
+    """Where the local model is running, as reported by the server: "CPU", "GPU", "42% GPU", or "".
+
+    Uses Ollama's /api/ps (bytes of the loaded model held in VRAM). Other servers do
+    not report this, so the dashboard shows nothing rather than guessing.
+    """
+    root = re.sub(r"/v1/?$", "", llm_client.LLM_BASE_URL.rstrip("/"))
+    try:
+        with urllib.request.urlopen(f"{root}/api/ps", timeout=1) as response:
+            models = json.load(response).get("models") or []
+    except (OSError, ValueError):
+        return ""
+    for model in models:
+        if llm_client.LLM_MODEL in (model.get("name"), model.get("model")) and model.get("size"):
+            share = round(100 * (model.get("size_vram") or 0) / model["size"])
+            return "CPU" if share == 0 else "GPU" if share >= 99 else f"{share}% GPU"
+    return ""
+
+
 def make_handler(out_dir: Path, profile_path: Path, jobs_dir: Path, tasks: TaskBoard):
     import dashboard  # only `serve` needs the page
 
@@ -1271,6 +1292,7 @@ def make_handler(out_dir: Path, profile_path: Path, jobs_dir: Path, tasks: TaskB
             )
         tracker["stack"] = {
             "hardware": HARDWARE_LABEL,
+            "processor": llm_processor(),
             "model": llm_client.LLM_MODEL,
             "base_url": llm_client.LLM_BASE_URL,
         }

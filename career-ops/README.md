@@ -103,7 +103,7 @@ python3 career_ops.py run --watch --out-dir output
 ```
 
 8. Open the dashboard at http://127.0.0.1:8000/ . It needs no internet: a telemetry
-   bar (hardware, jobs processed, average CPU ms vs AMD GPU ms, auto-refresh), the
+   bar (hardware, model, whether it runs on CPU or GPU, jobs processed, average CPU ms vs local LLM ms, auto-refresh), the
    ranked job list with rubric, red-flag and grounding badges and a status dropdown,
    and per-job tabs for gaps, tailored resume, cover letter and outreach, and interview
    prep (with a button that generates it when missing). It can run next to `--watch`;

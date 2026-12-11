@@ -37,6 +37,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
   .bar .brand { font-weight: 650; letter-spacing: .2px; }
   .bar .stack { color: var(--bar-muted); }
   .bar .stack b { color: var(--bar-ink); font-weight: 550; }
+  .bar .proc { margin-left: 6px; padding: 1px 8px; border-radius: 10px; background: #2b3036; color: #cfe3ff; font-size: 12px; }
   .metric { display: flex; flex-direction: column; line-height: 1.2; }
   .metric .k { font-size: 11px; text-transform: uppercase; letter-spacing: .6px; color: var(--bar-muted); }
   .metric .v { font-variant-numeric: tabular-nums; font-weight: 600; }
@@ -173,7 +174,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
   <span class="brand">career-ops</span>
   <span class="stack" id="stack">Local stack: <b>…</b></span>
   <div class="metric"><span class="k">Jobs processed</span><span class="v" id="m-jobs">–</span></div>
-  <div class="metric"><span class="k">Avg CPU ms vs AMD GPU ms</span>
+  <div class="metric"><span class="k">Avg CPU ms vs local LLM ms</span>
     <span class="cpu-gpu"><span class="v" id="m-cpu">–</span><span class="track"><span class="cpu" id="t-cpu"></span><span class="gpu" id="t-gpu"></span></span><span class="v" id="m-gpu">–</span></span>
   </div>
   <div class="metric"><span class="k">Avg verify ms</span><span class="v" id="m-verify">–</span></div>
@@ -313,12 +314,13 @@ function warnChip(job) {
 
 function renderBar() {
   const d = state.data, jobs = Object.values(d.jobs);
-  $("stack").innerHTML = `Local stack: <b>${esc(d.stack.hardware)}</b> · ${esc(d.stack.model)}`;
+  const proc = d.stack.processor ? ` <span class="proc">running on ${esc(d.stack.processor)}</span>` : "";
+  $("stack").innerHTML = `Local stack: <b>${esc(d.stack.hardware)}</b> · ${esc(d.stack.model)}${proc}`;
   $("m-jobs").textContent = jobs.length;
   const avg = (key) => jobs.length ? jobs.reduce((a, j) => a + (Number(j[key]) || 0), 0) / jobs.length : null;
   const cpu = avg("cpu_ms"), gpu = avg("gpu_ms"), verify = avg("verify_ms");
   $("m-cpu").textContent = cpu == null ? "–" : cpu.toFixed(1) + " CPU";
-  $("m-gpu").textContent = gpu == null ? "–" : fmt(gpu) + " GPU";
+  $("m-gpu").textContent = gpu == null ? "–" : fmt(gpu) + " LLM";
   $("m-verify").textContent = verify == null ? "–" : verify.toFixed(1);
   const total = (cpu || 0) + (gpu || 0) || 1;
   $("t-cpu").style.width = Math.max(2, ((cpu || 0) / total) * 100) + "%";
@@ -381,7 +383,7 @@ async function renderDetail() {
         · LLM ${j.llm_fit_score ?? "–"} · keyword overlap ${j.keyword_overlap_pct}% · ${statusSelect(j)}</div></div>
       <div class="timings">
         <div class="metric"><span class="k">CPU ms</span><span class="v">${j.cpu_ms}</span></div>
-        <div class="metric"><span class="k">GPU ms</span><span class="v">${fmt(j.gpu_ms)}</span></div>
+        <div class="metric"><span class="k">LLM ms</span><span class="v">${fmt(j.gpu_ms)}</span></div>
         <div class="metric"><span class="k">Verify ms</span><span class="v">${j.verify_ms ?? "–"}</span></div>
       </div>
     </div>
@@ -420,7 +422,7 @@ async function renderDetail() {
     const doc = j.files?.interview_prep ? await loadDoc(j.job_id, "interview_prep", version) : null;
     state.copy = { prep: doc || "" };
     const running = prepState.state === "running" || prepState.state === "queued";
-    const button = `<button class="btn primary" id="prep-btn"${running ? " disabled" : ""}>${running ? '<span class="spinner"></span>' + (prepState.state === "queued" ? "Waiting for the GPU…" : "Generating on the local GPU…") : doc ? "Regenerate interview prep" : "Generate interview prep"}</button>`;
+    const button = `<button class="btn primary" id="prep-btn"${running ? " disabled" : ""}>${running ? '<span class="spinner"></span>' + (prepState.state === "queued" ? "Waiting for the local model…" : "Generating on the local model…") : doc ? "Regenerate interview prep" : "Generate interview prep"}</button>`;
     const error = prepState.state === "error" ? `<p class="chip flag" style="display:inline-block">${esc(prepState.message)}</p>` : "";
     body = doc ? `<div class="toolbar">${copyButton("prep")}${button}</div>${error}<div class="md">${md(doc)}</div>`
                : `<div class="placeholder"><div><p>No interview prep for this job yet.</p>${button}${error}
@@ -438,7 +440,7 @@ function renderTasks() {
   const tasks = (state.data.tasks || []).filter((t) => t.kind === "analyze").slice(-4).reverse();
   $("tasks").innerHTML = tasks.map((t) => {
     const icon = t.state === "running" ? '<span class="spinner"></span>' : t.state === "queued" ? "⏳" : t.state === "done" ? "✓" : "✕";
-    return `<div class="task ${esc(t.state)}">${icon}<span>${esc(t.label)}${t.message ? " — " + esc(t.message) : t.state === "queued" ? " — waiting for the GPU" : t.state === "running" ? " — running on the local GPU" : ""}</span></div>`;
+    return `<div class="task ${esc(t.state)}">${icon}<span>${esc(t.label)}${t.message ? " — " + esc(t.message) : t.state === "queued" ? " — waiting for the local model" : t.state === "running" ? " — running on the local model" : ""}</span></div>`;
   }).join("");
   // Toast once when a task finishes.
   for (const t of state.data.tasks || []) {
@@ -479,7 +481,7 @@ async function submitPaste(form) {
     state.selectWhenDone = res.task.id;
     form.reset(); updatePasteCount(); $("paste-modal").close();
     $("import").open = true;  // shows the task line while the model works
-    toast(`${res.reused ? "Re-analyzing" : "Saved"} ${res.saved[0]} — analyzing on the local GPU`);
+    toast(`${res.reused ? "Re-analyzing" : "Saved"} ${res.saved[0]} — analyzing on the local model`);
   } catch (err) {
     result.className = "result err"; result.textContent = err.message;
   } finally { button.disabled = false; }
@@ -493,7 +495,7 @@ async function submitImport(form, path, payload, resultEl) {
     const res = await api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
     const extra = res.total != null ? ` (${res.matched} of ${res.total} open jobs matched)` : res.title ? ` “${esc(res.title)}”` : "";
     resultEl.className = "result ok";
-    resultEl.innerHTML = `Saved ${res.saved.map(esc).join(", ")}${extra}. Analyzing on the local GPU… <span class="sub">network ${res.network_ms} ms · CPU ${res.fetch_cpu_ms} ms</span>`;
+    resultEl.innerHTML = `Saved ${res.saved.map(esc).join(", ")}${extra}. Analyzing on the local model… <span class="sub">network ${res.network_ms} ms · CPU ${res.fetch_cpu_ms} ms</span>`;
   } catch (err) {
     resultEl.className = "result err"; resultEl.textContent = err.message;
   } finally { button.disabled = false; }
